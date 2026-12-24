@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const SIDE = {ct: "CT", t: "T"};
 const PREVIEW = 4; // players shown per position when a question matches several positions
 const fold = text => (text || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-let picker = null, chosenMap = null, asked = 0, scrolledTo = 0, region = "", country = "";
+let picker = null, chosenMap = null, asked = 0, scrolledTo = 0, region = "", country = "", liveTimer = 0, inflight = null, lastRendered = "";
 
 /** Build an element. Text always goes in as text, never as HTML. */
 function el(tag, props = {}, ...children) {
@@ -116,28 +116,50 @@ function show(data, chosen = null) {
   $("results").replaceChildren(...out);
 }
 
-async function run(q) {
+async function run(q, {live = false} = {}) {
+  clearTimeout(liveTimer);
+  liveTimer = 0;
+  inflight?.abort();
+  inflight = null;
   const mine = ++asked;
-  $("q").value = q;
-  $("results").classList.remove("lineup");
-  document.title = q ? `${q} · Who do I watch?` : "Who do I watch?";
+  if ($("q").value !== q) $("q").value = q;
   if (!q.trim()) {
     $("results").replaceChildren();
+    $("results").classList.remove("lineup");
     $("picker").hidden = true;
+    lastRendered = "";
+    document.title = "Who do I watch?";
+    if (live) history.replaceState(null, "", address(""));
     return;
   }
+  let controller;
   try {
-    const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}&region=${encodeURIComponent(region)}&country=${encodeURIComponent(country)}`);
+    controller = new AbortController();
+    inflight = controller;
+    const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}&region=${encodeURIComponent(region)}&country=${encodeURIComponent(country)}`, {signal: controller.signal});
     if (!resp.ok) throw new Error(resp.status);
     const data = await resp.json();
     if (mine !== asked || !data.ready) return; // a newer search has started, or the first download is still running
-    show(data);
-    const map = picker.maps.some(m => m.key === data.asked.map) ? data.asked.map : typedMap(q);
-    if (!map) { $("picker").hidden = true; return; }
-    chosenMap = map;
-    drawPicker(data.groups.length === 1 ? data.groups[0] : null);
-  } catch {
-    if (mine === asked) $("results").replaceChildren();
+    if (live && !data.groups.length) return;
+    const map = picker?.maps.some(m => m.key === data.asked.map) ? data.asked.map : typedMap(q);
+    if (!map) { $("picker").hidden = true; }
+    else { chosenMap = map; drawPicker(data.groups.length === 1 ? data.groups[0] : null); }
+    const key = JSON.stringify([Boolean(data.asked.player), data.groups]);
+    if (!live || key !== lastRendered) {
+      lastRendered = key;
+      show(data);
+    }
+    document.title = q.trim() ? `${q.trim()} · Who do I watch?` : "Who do I watch?";
+    if (live) history.replaceState(null, "", address(q.trim()));
+  } catch (err) {
+    if (err?.name === "AbortError") return;
+    if (mine === asked && !live) {
+      $("results").replaceChildren();
+      $("results").classList.remove("lineup");
+      lastRendered = "";
+    }
+  } finally {
+    if (inflight === controller) inflight = null;
   }
 }
 
@@ -197,18 +219,20 @@ function setFilter(nextRegion, nextCountry) {
   run($("q").value);
 }
 
-function openAddress() {
+function openAddress(initial = false) {
   const parts = new URLSearchParams(location.search);
   let wantedRegion = parts.get("region") || "";
   const wantedCountry = parts.get("country") || "";
   region = picker && picker.regions.includes(wantedRegion) ? wantedRegion : "";
   country = region && picker.countries[region] && picker.countries[region].some(c => c.name === wantedCountry) ? wantedCountry : "";
   drawFilters();
-  run(parts.get("q") || "");
+  if (initial && $("q").value.trim() && !parts.get("q")) run($("q").value, {live: true});
+  else run(parts.get("q") || "");
 }
 
 function ask(q) {
-  history.pushState(null, "", address(q));
+  const next = address(q);
+  if (next !== location.pathname + location.search) history.pushState(null, "", next);
   run(q);
   window.scrollTo({top: 0});
 }
@@ -232,10 +256,19 @@ function drawPicker(found) {
 }
 
 $("q").addEventListener("input", () => {
-  const map = typedMap($("q").value);
+  const q = $("q").value;
+  const map = typedMap(q);
   if (!map) { $("picker").hidden = true; return; }
   chosenMap = map;
   drawPicker(null);
+  clearTimeout(liveTimer);
+  liveTimer = 0;
+  inflight?.abort();
+  inflight = null;
+  if (!picker) return;
+  if (!q.trim()) { run("", {live: true}); return; }
+  if (q.trim().length < 2) return;
+  liveTimer = setTimeout(() => run($("q").value, {live: true}), 250);
 });
 $("filters-button").addEventListener("click", () => {
   $("filters").hidden = !$("filters").hidden;
@@ -255,10 +288,10 @@ async function load() {
   picker = data;
   $("published").textContent = data.published ? `, published ${day(data.published)}` : "";
   $("hltv").textContent = data.hltv_at ? `, saved ${day(new Date(data.hltv_at * 1000).toISOString().slice(0, 10))}` : "";
-  openAddress();
+  openAddress(true);
 }
 
 $("form").addEventListener("submit", e => { e.preventDefault(); ask($("q").value); });
 $("region-search").addEventListener("input", drawFilters);
-window.addEventListener("popstate", openAddress);
+window.addEventListener("popstate", () => openAddress());
 load();
