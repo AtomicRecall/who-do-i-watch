@@ -17,7 +17,9 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const link = (href, text, extra = {}) => el("a", {href, target: "_blank", rel: "noreferrer", ...extra}, text);
-const picture = (src, cls, alt = "") => el("img", {src, class: cls, alt, loading: "lazy", referrerpolicy: "no-referrer", onerror: e => e.target.remove()});
+/** An image that is replaced by `instead` (or removed) when it cannot be loaded. */
+const picture = (src, cls, alt = "", instead = null) => el("img", {src, class: cls, alt, loading: "lazy", referrerpolicy: "no-referrer",
+  onerror: e => instead ? e.target.replaceWith(instead) : e.target.remove()});
 const day = iso => new Date(iso + "T12:00").toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"});
 
 // --- cards ---
@@ -32,12 +34,13 @@ function nextMatch(p) {
 
 function front(p, group, first, flip) {
   const rating = p.ratings[group.side];
+  const initial = el("span", {class: "initial", "aria-hidden": "true"}, p.name[0].toUpperCase());
   const mapName = group.map ? picker.maps.find(m => m.key === group.map)?.name || group.map : "";
   const pov = "https://www.youtube.com/results?search_query=" + encodeURIComponent(["CS2", p.name, "POV", mapName, SIDE[group.side], "side"].filter(Boolean).join(" "));
   return el("div", {class: "face front"},
     el("div", {class: "photo"},
       p.logo && picture(p.logo, "logo"),
-      p.photo ? picture(p.photo, "person", p.name) : el("span", {class: "initial", "aria-hidden": "true"}, p.name[0].toUpperCase()),
+      p.photo ? picture(p.photo, "person", p.name, initial) : initial,
       first && el("span", {class: "first"}, "Highest rated")),
     el("div", {class: "info"},
       el("div", {class: "title"}, el("h3", {class: p.name.length > 8 && "long"}, link(p.url, p.name)),

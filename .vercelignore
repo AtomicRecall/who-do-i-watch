@@ -5,3 +5,4 @@ data
 publish.py
 CLAUDE.md
 README.md
+.env*
