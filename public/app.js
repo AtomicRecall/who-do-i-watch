@@ -162,8 +162,8 @@ function drawFilters() {
     const list = picker.countries[region] || [];
     const pool = country ? list.filter(c => c.name === country) : list;
     const visibleCountries = pool.filter(c => fold(c.name).includes(term));
-    countries.hidden = visibleCountries.length === 0;
-    countries.replaceChildren(visibleCountries.length ? visibleCountries.map(countryButton) : el("span", {class: "filter-empty"}, "No matching country"));
+    countries.hidden = false;
+    countries.replaceChildren(...(visibleCountries.length ? visibleCountries.map(countryButton) : [el("span", {class: "filter-empty"}, "No matching country")]));
   } else if (!term) {
     regions.replaceChildren(...picker.regions.map(regionButton));
     countries.hidden = true;
@@ -173,7 +173,7 @@ function drawFilters() {
     const visibleCountries = picker.regions.flatMap(r => picker.countries[r] || []).filter(c => fold(c.name).includes(term));
     regions.replaceChildren(...visibleRegions.map(regionButton));
     countries.hidden = visibleCountries.length === 0;
-    countries.replaceChildren(visibleCountries.length ? visibleCountries.map(countryButton) : []);
+    countries.replaceChildren(...visibleCountries.map(countryButton));
     if (visibleRegions.length === 0 && visibleCountries.length === 0) {
       regions.replaceChildren(el("span", {class: "filter-empty"}, "No matching region or country"));
     }
