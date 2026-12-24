@@ -198,6 +198,9 @@ class Searching(unittest.TestCase):
         self.assertEqual(search.search("awper", cards, region="Europe", country="france")["groups"][0]["players"][0]["name"], "ZywOo")
         self.assertEqual([c["name"] for c in search.countries(cards)["Europe"]], ["France", "Hungary", "Israel", "Türkiye"])
         self.assertEqual([c["name"] for c in search.countries(cards)["CIS"]], ["Russia"])
+        europe = {c["name"]: c["rank"] for c in search.countries(cards)["Europe"]}
+        self.assertEqual(europe, {"Israel": 4, "France": 4, "Hungary": 2, "Türkiye": 2})
+        self.assertEqual(search.countries(cards)["CIS"][0]["rank"], 3)
         self.assertEqual(search.search("flamez", cards, region="CIS", country="Russia")["groups"][0]["players"][0]["name"], "flameZ")
 
     def test_every_country_in_the_saved_data_has_a_region(self):
@@ -248,6 +251,7 @@ class Pages(unittest.TestCase):
         self.assertIn("NER0", html)
         self.assertIn('id="regions"', html)
         self.assertIn('id="countries"', html)
+        self.assertIn('id="region-search"', html)
         self.assertNotIn('id="region"', html)
         self.assertFalse(self.client.get("/api/positions").json["ready"])
         self.assertFalse(self.client.get("/api/search?q=mirage").json["ready"])
@@ -269,9 +273,12 @@ class Pages(unittest.TestCase):
 
     def test_search_works_without_hltv(self):
         self.library.files.write("positions", {"at": 1, "data": {"published": "2026-12-10", "players": PEOPLE}})
+        self.library.files.write("teams", {"at": 1, "data": TEAMS})
         positions = self.client.get("/api/positions").json
         self.assertEqual([m["key"] for m in positions["maps"]], ["mirage", "dust2"])
         self.assertEqual([c["name"] for c in positions["countries"]["Europe"]], ["France"])
+        self.assertTrue(positions["ranked"])
+        self.assertEqual(positions["region_ranks"]["Europe"], 2)
         self.assertEqual(self.client.get("/api/search?q=donk").json["groups"][0]["players"][0]["name"], "donk")
         self.assertEqual(len(self.client.get("/api/search?q=mirage+a+anchor").json["groups"]), 1)
         by_country = self.client.get("/api/search?q=mirage+a+anchor&region=Europe&country=france").json

@@ -34,10 +34,14 @@ def positions():
     found = cards()
     saved, _ = library.get("positions")
     maps = search.layout(found) if found else {}
+    ranked = any(c["rank"] for c in (found or []))
+    region_ranks = {r: min((c["rank"] for c in (found or []) if c["region"] == r and c["rank"]), default=None)
+                    for r in search.regions(found or [])}
     return jsonify(
         ready=found is not None, published=saved["published"] if saved else None, players=len(found or []),
         hltv_at=library.get("teams")[1], matches=sources.upcoming(*library.get("matches"), time.time()) is not None,
         problems=list(library.errors.values()), regions=search.regions(found or []), countries=search.countries(found or []),
+        ranked=ranked, region_ranks=region_ranks,
         maps=[{"key": m, "name": search.MAPS.get(m, m.title()), "words": [w for w, key in search.MAP_WORDS.items() if key == m],
                **{s: [{"name": p, "what": search.describe(m, s, p)[0]} for p in maps[m][s]] for s in ("ct", "t")}} for m in maps])
 

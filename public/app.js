@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const SIDE = {ct: "CT", t: "T"};
 const PREVIEW = 4; // players shown per position when a question matches several positions
+const fold = text => (text || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 let picker = null, chosenMap = null, asked = 0, scrolledTo = 0, region = "", country = "";
 
 /** Build an element. Text always goes in as text, never as HTML. */
@@ -151,15 +152,34 @@ function address(q) {
 }
 
 function drawFilters() {
+  const term = fold($("region-search")?.value || "");
   const regions = $("regions");
-  regions.replaceChildren(el("button", {type: "button", "aria-pressed": String(!region), onclick: () => setFilter("", "")}, "All regions"), ...picker.regions.map(r => {
-    const flags = (picker.countries[r] || []).map(c => c.flag).filter(Boolean).slice(0, 2);
-    return el("button", {type: "button", "aria-pressed": String(region === r), onclick: () => setFilter(region === r ? "" : r, "")}, r, el("span", {class: "chip-flags"}, ...flags.map(code => flag(code))));
-  }));
   const countries = $("countries");
-  countries.hidden = !region;
-  if (region) {
-    countries.replaceChildren(el("button", {type: "button", "aria-pressed": String(!country), onclick: () => setFilter(region, "")}, `All ${region}`), ...(picker.countries[region] || []).map(c => el("button", {type: "button", "aria-pressed": String(country === c.name), onclick: () => setFilter(region, c.name)}, flag(c.flag), c.name)));
+  const avail = availableRegions();
+  const showRegion = r => !term || fold(r).includes(term);
+  const visibleRegions = avail.filter(showRegion);
+  const regionButton = r => el("button", {type: "button", "aria-pressed": String(region === r), onclick: () => setFilter(region === r ? "" : r, "")}, r, el("span", {class: "chip-flags"}, ...(picker.countries[r] || []).map(c => c.flag).filter(Boolean).slice(0, 2).map(code => flag(code))));
+  if (!term) {
+    regions.replaceChildren(el("button", {type: "button", "aria-pressed": String(!region), onclick: () => setFilter("", "")}, "All regions"), ...visibleRegions.map(regionButton));
+    countries.hidden = !region || !avail.includes(region);
+    if (avail.includes(region)) {
+      countries.replaceChildren(el("button", {type: "button", "aria-pressed": String(!country), onclick: () => setFilter(region, "")}, `All ${region}`), ...availableCountries(region).map(c => el("button", {type: "button", "aria-pressed": String(country === c.name), onclick: () => setFilter(region, c.name)}, flag(c.flag), c.name)));
+    } else {
+      countries.replaceChildren();
+    }
+  } else {
+    const allCountries = avail.flatMap(r => (picker.countries[r] || []));
+    const matchCountries = allCountries.filter(c => fold(c.name).includes(term));
+    regions.replaceChildren(...visibleRegions.map(regionButton));
+    if (visibleRegions.length === 0 && matchCountries.length === 0) {
+      regions.replaceChildren(el("span", {class: "filter-empty"}, "No matching region or country"));
+    }
+    countries.hidden = matchCountries.length === 0;
+    if (!countries.hidden) {
+      countries.replaceChildren(...matchCountries.map(c => el("button", {type: "button", "aria-pressed": String(country === c.name), onclick: () => setFilter(c.region, country === c.name ? "" : c.name)}, flag(c.flag), c.name)));
+    } else {
+      countries.replaceChildren();
+    }
   }
 }
 
@@ -171,6 +191,9 @@ function setFilter(nextRegion, nextCountry) {
   run($("q").value);
 }
 
+const availableCountries = r => (picker.countries[r] || []).filter(c => !picker.ranked || (c.rank && c.rank <= Number($("top").value)));
+const availableRegions = () => picker.regions.filter(r => !picker.ranked || (picker.region_ranks?.[r] && picker.region_ranks[r] <= Number($("top").value)) || availableCountries(r).length > 0);
+
 function openAddress() {
   const parts = new URLSearchParams(location.search);
   const choose = (id, value, usual) => { $(id).value = value; if ($(id).selectedIndex < 0) $(id).value = usual; };
@@ -178,8 +201,8 @@ function openAddress() {
   let wantedRegion = parts.get("region") || "";
   const wantedCountry = parts.get("country") || "";
   if (wantedCountry && !wantedRegion) wantedRegion = Object.keys(picker.countries).find(r => (picker.countries[r] || []).some(c => c.name === wantedCountry)) || "";
-  region = picker.regions.includes(wantedRegion) ? wantedRegion : "";
-  country = (picker.countries[region] || []).some(c => c.name === wantedCountry) ? wantedCountry : "";
+  region = availableRegions().includes(wantedRegion) ? wantedRegion : "";
+  country = availableCountries(region).some(c => c.name === wantedCountry) ? wantedCountry : "";
   drawFilters();
   run(parts.get("q") || "");
 }
@@ -194,7 +217,7 @@ function ask(q) {
 
 /** The key of the map named in the text, if it is one the picker has. */
 function typedMap(text) {
-  const words = ` ${text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+  const words = ` ${fold(text)} `;
   return picker?.maps.find(m => m.words.some(w => words.includes(` ${w} `)))?.key;
 }
 
@@ -235,6 +258,13 @@ async function load() {
 }
 
 $("form").addEventListener("submit", e => { e.preventDefault(); ask($("q").value); });
-$("top").addEventListener("change", () => { history.replaceState(null, "", address($("q").value)); run($("q").value); });
+$("top").addEventListener("change", () => {
+  if (!availableRegions().includes(region)) region = "";
+  if (region && !availableCountries(region).some(c => c.name === country)) country = "";
+  history.replaceState(null, "", address($("q").value));
+  drawFilters();
+  run($("q").value);
+});
+$("region-search").addEventListener("input", drawFilters);
 window.addEventListener("popstate", openAddress);
 load();

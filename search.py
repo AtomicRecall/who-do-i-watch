@@ -165,16 +165,19 @@ def regions(cards):
 
 
 def countries(cards):
-    """{region: [{"name", "flag", "players"}]} for regions in [*REGIONS, "Other"] order."""
+    """{region: [{"name", "flag", "players", "rank"}]} for regions in [*REGIONS, "Other"] order."""
     found = {}
     for card in cards:
         name = card.get("country")
         if not name:
             continue
         bucket = found.setdefault(card["region"], {})
-        entry = bucket.setdefault(name, {"name": name, "flag": None, "players": 0})
+        entry = bucket.setdefault(name, {"name": name, "flag": None, "players": 0, "rank": None})
         entry["players"] += 1
         entry["flag"] = entry["flag"] or card.get("flag")
+        rank = card.get("rank")
+        if rank and (entry["rank"] is None or rank < entry["rank"]):
+            entry["rank"] = rank
     return {r: sorted(found[r].values(), key=lambda c: fold(c["name"])) for r in [*REGIONS, "Other"] if r in found}
 
 

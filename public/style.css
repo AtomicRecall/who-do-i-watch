@@ -20,16 +20,23 @@ form { display:flex; flex-wrap:wrap; gap:12px; align-items:stretch; }
 .search button svg { display:block; width:20px; height:20px; margin:0 auto; }
 #q { flex:1; min-width:0; padding:14px 18px; font-size:22px; background:none; border:0; }
 #q::placeholder { color:var(--soft); opacity:.75; }
-.filters { display:flex; flex:1 0 100%; flex-wrap:wrap; gap:12px 24px; }
-.region-filter { display:flex; flex:1 0 100%; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.filters { display:flex; align-items:flex-start; flex:1 0 100%; flex-wrap:wrap; gap:12px; }
+.filter-box { background:var(--panel); border:2px solid var(--line); border-radius:8px; padding:10px 12px; transition:border-color .15s, background .15s; }
+.filter-box:hover, .filter-box:focus-within { border-color:var(--soft); }
+.region-filter { display:flex; flex-direction:column; gap:10px; width:min(100%, 400px); flex:0 1 400px; }
+.region-head { display:flex; align-items:center; gap:8px; }
+#region-search { flex:1; min-width:0; padding:6px 10px; font-size:14px; background:var(--page); border:1px solid var(--line); border-radius:6px; color:var(--text); transition:border-color .15s; }
+#region-search:hover, #region-search:focus { border-color:var(--soft); }
+.region-list { max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding-right:2px; }
+.filter-empty { color:var(--soft); font-size:14px; padding:8px 0; }
 .filter-label { color:var(--soft); }
 .chips { display:flex; flex-wrap:wrap; gap:8px; }
-.chips button { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:6px 12px; font-weight:400; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:999px; cursor:pointer; }
-.chips button:hover { background:var(--photo); }
+.chips button { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 10px; font-size:14px; background:var(--page); color:var(--text); border:1px solid var(--line); border-radius:6px; cursor:pointer; transition:background .15s, border-color .15s, transform .12s; }
+.chips button:hover { background:var(--photo); border-color:var(--soft); transform:translateY(-1px); }
 .chips button[aria-pressed=true] { background:var(--text); color:var(--page); border-color:var(--text); font-weight:600; }
 .chip-flag { width:20px; height:15px; object-fit:cover; border-radius:2px; flex:none; }
 .chip-flags { display:inline-flex; gap:2px; }
-.countries { flex:1 0 100%; }
+.countries { padding-top:8px; border-top:1px solid var(--line); }
 form label { display:flex; align-items:center; gap:8px; color:var(--soft); }
 select { padding:0 10px; min-height:48px; background:var(--panel); color:var(--text); border:2px solid var(--line); border-radius:6px; }
 form > button { padding:0 26px; min-height:48px; font-weight:600; background:var(--text); color:var(--page); border:0; border-radius:6px; cursor:pointer; }
