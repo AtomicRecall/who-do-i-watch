@@ -151,12 +151,19 @@ function address(q) {
 }
 
 function drawFilters() {
+  const active = $("active-filter"), label = country || region;
+  const code = country ? (picker.countries[region] || []).find(c => c.name === country)?.flag : null;
+  active.hidden = !label;
+  active.replaceChildren(...(label ? [flag(code), el("span", {}, label), el("span", {"aria-hidden": "true"}, "×")].filter(Boolean) : []));
+  active.title = label ? `Remove filter: ${label}` : "";
+  active.setAttribute("aria-label", active.title);
   const term = fold($("region-search")?.value || "");
   $("region-search").placeholder = region ? `Search in ${region}` : "Search region or country";
   const regions = $("regions");
   const countries = $("countries");
+  const regionOf = c => picker.regions.find(r => (picker.countries[r] || []).some(x => x.name === c.name));
   const regionButton = r => el("button", {type: "button", "aria-pressed": String(region === r), onclick: () => setFilter(region === r ? "" : r, "")}, r, el("span", {class: "chip-flags"}, ...(picker.countries[r] || []).map(c => c.flag).filter(Boolean).slice(0, 2).map(code => flag(code))));
-  const countryButton = c => el("button", {type: "button", "aria-pressed": String(country === c.name), onclick: () => setFilter(c.region, country === c.name ? "" : c.name)}, flag(c.flag), c.name);
+  const countryButton = c => el("button", {type: "button", "aria-pressed": String(country === c.name), onclick: () => setFilter(regionOf(c), country === c.name ? "" : c.name)}, flag(c.flag), c.name);
   if (region) {
     regions.replaceChildren(regionButton(region));
     const list = picker.countries[region] || [];
@@ -233,6 +240,7 @@ $("filters-button").addEventListener("click", () => {
   $("filters").hidden = !$("filters").hidden;
   $("filters-button").setAttribute("aria-expanded", String(!$("filters").hidden));
 });
+$("active-filter").addEventListener("click", () => setFilter("", ""));
 
 /** Load the picker. On the very first start the data is still downloading, so ask again until it is there. */
 async function load() {

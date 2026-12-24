@@ -20,6 +20,8 @@ form { display:flex; flex-wrap:wrap; gap:12px; align-items:stretch; }
 .search button svg { display:block; width:20px; height:20px; margin:0 auto; }
 #q { flex:1; min-width:0; padding:14px 18px; font-size:22px; background:none; border:0; }
 #q::placeholder { color:var(--soft); opacity:.75; }
+.search .active-filter { display:inline-flex; align-items:center; gap:6px; align-self:center; min-height:36px; max-width:45%; margin-left:4px; padding:0 10px; font-size:14px; color:var(--text); white-space:nowrap; cursor:pointer; }
+.active-filter span:not([aria-hidden]) { overflow:hidden; text-overflow:ellipsis; }
 .filters { display:flex; align-items:flex-start; flex:1 0 100%; flex-wrap:wrap; gap:12px; }
 .filter-box { background:var(--panel); border:2px solid var(--line); border-radius:8px; padding:10px 12px; transition:border-color .15s, background .15s; }
 .filter-box:hover, .filter-box:focus-within { border-color:var(--soft); }
