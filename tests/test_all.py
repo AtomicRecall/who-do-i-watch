@@ -157,7 +157,7 @@ class Searching(unittest.TestCase):
         for text in ("mirage A anchor", "Who plays A-site anchor on Mirage?", "anchor a mirage", "mirage ct a", "mriage a anchr", "mirage a site ct"):
             self.assertEqual(self.titles(text), want, text)
         answer = search.search("mirage a anchor", self.cards)["answer"]
-        self.assertEqual(answer["lead"], "Current top-30 A-site anchors on Mirage on the CT side include")
+        self.assertEqual(answer["lead"], "Current A-site anchors on Mirage on the CT side include")
 
     def test_sides_and_nicknames(self):
         self.assertEqual(self.titles("mirage t apps"), {"Mirage T: B Extremity": ["PR"]})
@@ -253,6 +253,7 @@ class Pages(unittest.TestCase):
         self.assertIn('id="countries"', html)
         self.assertIn('id="region-search"', html)
         self.assertNotIn('id="region"', html)
+        self.assertNotIn('id="top"', html)
         self.assertFalse(self.client.get("/api/positions").json["ready"])
         self.assertFalse(self.client.get("/api/search?q=mirage").json["ready"])
 
@@ -272,18 +273,20 @@ class Pages(unittest.TestCase):
         self.assertEqual(copy.get("matches"), (None, None))
 
     def test_search_works_without_hltv(self):
-        self.library.files.write("positions", {"at": 1, "data": {"published": "2026-12-10", "players": PEOPLE}})
-        self.library.files.write("teams", {"at": 1, "data": TEAMS})
+        unranked = person(9, "s1mple", "NaVi", None, {"mirage": "AWPer"}, {"mirage": "AWPer"}, 1.5)
+        self.library.files.write("positions", {"at": 1, "data": {"published": "2026-12-10", "players": [*PEOPLE, unranked]}})
+        self.library.files.write("teams", {"at": 1, "data": [*TEAMS, {"rank": None, "name": "NaVi", "logo": None, "players": [{"id": 9, "slug": "s1mple", "name": "s1mple", "full_name": "", "photo": None, "flag": None}]}]})
         positions = self.client.get("/api/positions").json
         self.assertEqual([m["key"] for m in positions["maps"]], ["mirage", "dust2"])
         self.assertEqual([c["name"] for c in positions["countries"]["Europe"]], ["France"])
-        self.assertTrue(positions["ranked"])
-        self.assertEqual(positions["region_ranks"]["Europe"], 2)
         self.assertEqual(self.client.get("/api/search?q=donk").json["groups"][0]["players"][0]["name"], "donk")
         self.assertEqual(len(self.client.get("/api/search?q=mirage+a+anchor").json["groups"]), 1)
         by_country = self.client.get("/api/search?q=mirage+a+anchor&region=Europe&country=france").json
         self.assertEqual([p["name"] for p in by_country["groups"][0]["players"]], ["flameZ", "xelex"])
         self.assertIn("from France include", by_country["answer"]["lead"])
+        unranked_found = self.client.get("/api/search?q=mirage+awper").json
+        names = [p["name"] for g in unranked_found["groups"] for p in g["players"]]
+        self.assertIn("s1mple", names)
 
 
 if __name__ == "__main__":

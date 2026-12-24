@@ -127,7 +127,7 @@ async function run(q) {
     return;
   }
   try {
-    const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}&top=${$("top").value}&region=${encodeURIComponent(region)}&country=${encodeURIComponent(country)}`);
+    const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}&region=${encodeURIComponent(region)}&country=${encodeURIComponent(country)}`);
     if (!resp.ok) throw new Error(resp.status);
     const data = await resp.json();
     if (mine !== asked || !data.ready) return; // a newer search has started, or the first download is still running
@@ -145,7 +145,6 @@ async function run(q) {
 function address(q) {
   const parts = new URLSearchParams();
   if (q) parts.set("q", q);
-  if ($("top").value !== "30") parts.set("top", $("top").value);
   if (region) parts.set("region", region);
   if (country) parts.set("country", country);
   return parts.size ? `/?${parts}` : "/";
@@ -153,32 +152,30 @@ function address(q) {
 
 function drawFilters() {
   const term = fold($("region-search")?.value || "");
+  $("region-search").placeholder = region ? `Search in ${region}` : "Search region or country";
   const regions = $("regions");
   const countries = $("countries");
-  const avail = availableRegions();
-  const showRegion = r => !term || fold(r).includes(term);
-  const visibleRegions = avail.filter(showRegion);
   const regionButton = r => el("button", {type: "button", "aria-pressed": String(region === r), onclick: () => setFilter(region === r ? "" : r, "")}, r, el("span", {class: "chip-flags"}, ...(picker.countries[r] || []).map(c => c.flag).filter(Boolean).slice(0, 2).map(code => flag(code))));
-  if (!term) {
-    regions.replaceChildren(el("button", {type: "button", "aria-pressed": String(!region), onclick: () => setFilter("", "")}, "All regions"), ...visibleRegions.map(regionButton));
-    countries.hidden = !region || !avail.includes(region);
-    if (avail.includes(region)) {
-      countries.replaceChildren(el("button", {type: "button", "aria-pressed": String(!country), onclick: () => setFilter(region, "")}, `All ${region}`), ...availableCountries(region).map(c => el("button", {type: "button", "aria-pressed": String(country === c.name), onclick: () => setFilter(region, c.name)}, flag(c.flag), c.name)));
-    } else {
-      countries.replaceChildren();
-    }
+  const countryButton = c => el("button", {type: "button", "aria-pressed": String(country === c.name), onclick: () => setFilter(c.region, country === c.name ? "" : c.name)}, flag(c.flag), c.name);
+  if (region) {
+    regions.replaceChildren(regionButton(region));
+    const list = picker.countries[region] || [];
+    const pool = country ? list.filter(c => c.name === country) : list;
+    const visibleCountries = pool.filter(c => fold(c.name).includes(term));
+    countries.hidden = visibleCountries.length === 0;
+    countries.replaceChildren(visibleCountries.length ? visibleCountries.map(countryButton) : el("span", {class: "filter-empty"}, "No matching country"));
+  } else if (!term) {
+    regions.replaceChildren(...picker.regions.map(regionButton));
+    countries.hidden = true;
+    countries.replaceChildren();
   } else {
-    const allCountries = avail.flatMap(r => (picker.countries[r] || []));
-    const matchCountries = allCountries.filter(c => fold(c.name).includes(term));
+    const visibleRegions = picker.regions.filter(r => fold(r).includes(term));
+    const visibleCountries = picker.regions.flatMap(r => picker.countries[r] || []).filter(c => fold(c.name).includes(term));
     regions.replaceChildren(...visibleRegions.map(regionButton));
-    if (visibleRegions.length === 0 && matchCountries.length === 0) {
+    countries.hidden = visibleCountries.length === 0;
+    countries.replaceChildren(visibleCountries.length ? visibleCountries.map(countryButton) : []);
+    if (visibleRegions.length === 0 && visibleCountries.length === 0) {
       regions.replaceChildren(el("span", {class: "filter-empty"}, "No matching region or country"));
-    }
-    countries.hidden = matchCountries.length === 0;
-    if (!countries.hidden) {
-      countries.replaceChildren(...matchCountries.map(c => el("button", {type: "button", "aria-pressed": String(country === c.name), onclick: () => setFilter(c.region, country === c.name ? "" : c.name)}, flag(c.flag), c.name)));
-    } else {
-      countries.replaceChildren();
     }
   }
 }
@@ -186,23 +183,18 @@ function drawFilters() {
 function setFilter(nextRegion, nextCountry) {
   region = nextRegion;
   country = nextCountry;
+  $("region-search").value = "";
   history.replaceState(null, "", address($("q").value));
   drawFilters();
   run($("q").value);
 }
 
-const availableCountries = r => (picker.countries[r] || []).filter(c => !picker.ranked || (c.rank && c.rank <= Number($("top").value)));
-const availableRegions = () => picker.regions.filter(r => !picker.ranked || (picker.region_ranks?.[r] && picker.region_ranks[r] <= Number($("top").value)) || availableCountries(r).length > 0);
-
 function openAddress() {
   const parts = new URLSearchParams(location.search);
-  const choose = (id, value, usual) => { $(id).value = value; if ($(id).selectedIndex < 0) $(id).value = usual; };
-  choose("top", parts.get("top") || "30", "30");
   let wantedRegion = parts.get("region") || "";
   const wantedCountry = parts.get("country") || "";
-  if (wantedCountry && !wantedRegion) wantedRegion = Object.keys(picker.countries).find(r => (picker.countries[r] || []).some(c => c.name === wantedCountry)) || "";
-  region = availableRegions().includes(wantedRegion) ? wantedRegion : "";
-  country = availableCountries(region).some(c => c.name === wantedCountry) ? wantedCountry : "";
+  region = picker && picker.regions.includes(wantedRegion) ? wantedRegion : "";
+  country = region && picker.countries[region] && picker.countries[region].some(c => c.name === wantedCountry) ? wantedCountry : "";
   drawFilters();
   run(parts.get("q") || "");
 }
@@ -258,13 +250,6 @@ async function load() {
 }
 
 $("form").addEventListener("submit", e => { e.preventDefault(); ask($("q").value); });
-$("top").addEventListener("change", () => {
-  if (!availableRegions().includes(region)) region = "";
-  if (region && !availableCountries(region).some(c => c.name === country)) country = "";
-  history.replaceState(null, "", address($("q").value));
-  drawFilters();
-  run($("q").value);
-});
 $("region-search").addEventListener("input", drawFilters);
 window.addEventListener("popstate", openAddress);
 load();

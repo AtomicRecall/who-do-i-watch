@@ -272,7 +272,7 @@ def by_rating(side):
     return lambda c: (-(c["ratings"].get(side) or 0), c["rank"] or 999, c["name"].lower())
 
 
-def search(text, cards, top=30, region=None, country=None):
+def search(text, cards, top=None, region=None, country=None):
     """Groups of players for a question. Every group is one position on one side of one map.
 
     Players from other regions are kept apart in "others", because the team view shows a whole team.
@@ -286,7 +286,7 @@ def search(text, cards, top=30, region=None, country=None):
     pool = [c for c in cards if asked["team"] in (None, fold(c["team"]))]
     if asked["player"]:
         pool = [c for c in pool if c["id"] == asked["player"]]
-    elif not asked["team"] and ranked:
+    elif top and not asked["team"] and ranked:
         pool = [c for c in pool if c["rank"] and c["rank"] <= top]
     side, map_key, role = asked["side"], asked["map"], asked["role"]
     if asked["player"]:

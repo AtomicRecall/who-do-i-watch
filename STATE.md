@@ -1,7 +1,7 @@
 # State
 
 ## Built
-- Search by position nickname, role, player, team, and "top N" teams, with a Teams filter.
+- Search by position nickname, role, player, team, and "top N" teams; Region/Country filters (no Teams filter — every team included by default).
 - Player cards with photo (initial shown if it cannot load), team logo and rank.
 - Local app that refreshes its own data; public Vercel site served from `snapshot/`; `publish.py` updates it.
 - Tests in `tests/test_all.py`.
@@ -11,6 +11,7 @@
 
 ## Done log
 Sticky footer, remove loading note, filters icon: footer stays at bottom (`body` flex column + `main flex:1`), initial `Loading player positions…` note removed, "Filters" button text replaced with inline SVG icon with `aria-label`/`title`. All 22 tests pass.
-Removed every runtime `<p class="note">` insertion from `#results` in `public/app.js`. All 22 tests pass.
-Bounded region finder with country search box: Region/Teams in `.filter-box`, `#region-search` + scrollable `.region-list`, countries carry min team rank, `/api/positions` returns `ranked` and `region_ranks`, unavailable regions/countries hidden by `#top` rank. All 23 tests pass.
-(local model: append finished tasks)
+Removed every runtime `<p class="note">` insertion from `#results` in `public/app.js` (`show()`, `run()`, `load()`); the empty-search and error branches now call `replaceChildren()` with no note. All 22 tests pass.
+Filters button border, region/country drill-down with flags: Filters button has its own border; Region is now chips (region flags) that expand to country chips with flags; `/api/positions` returns `countries`, `/api/search` accepts `country`; tests cover country filtering and the countries list. (templates/index.html, public/app.js, public/style.css, search.py, app.py, tests/test_all.py, README.md)
+Bounded region finder with country search box: Region and Teams filters wrapped in `.filter-box`; Region finder adds `#region-search` and scrollable `.region-list`; `countries()` includes each country's minimum team `rank`; `/api/positions` returns `ranked` and `region_ranks`; regions/countries with no players in the selected `top` filter are hidden, and invalid selections clear when `#top` changes. All 23 tests pass. (search.py, app.py, templates/index.html, public/style.css, public/app.js, tests/test_all.py)
+Removed the Teams filter and isolated clicked region/country options: `#top` select and its rank gating are gone from UI and backend, every team is included by default, clicking a region/country leaves only that option, and `#region-search` searches inside the clicked list. All 23 tests pass. (templates/index.html, public/style.css, public/app.js, app.py, search.py, tests/test_all.py)

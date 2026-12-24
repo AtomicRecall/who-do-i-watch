@@ -5,7 +5,7 @@
 [hidden] { display:none !important; }
 body { margin:0 auto; max-width:1320px; padding:0 24px 48px; background:var(--page); color:var(--text); font:16px/1.5 "Segoe UI",system-ui,sans-serif; display:flex; flex-direction:column; min-height:100vh; }
 a { color:inherit; }
-button,input,select { font:inherit; color:inherit; }
+button,input { font:inherit; color:inherit; }
 :focus-visible { outline:3px solid var(--text); outline-offset:2px; }
 .ct { --side:var(--ct); } .t { --side:var(--t); }
 
@@ -37,8 +37,6 @@ form { display:flex; flex-wrap:wrap; gap:12px; align-items:stretch; }
 .chip-flag { width:20px; height:15px; object-fit:cover; border-radius:2px; flex:none; }
 .chip-flags { display:inline-flex; gap:2px; }
 .countries { padding-top:8px; border-top:1px solid var(--line); }
-form label { display:flex; align-items:center; gap:8px; color:var(--soft); }
-select { padding:0 10px; min-height:48px; background:var(--panel); color:var(--text); border:2px solid var(--line); border-radius:6px; }
 form > button { padding:0 26px; min-height:48px; font-weight:600; background:var(--text); color:var(--page); border:0; border-radius:6px; cursor:pointer; }
 form > button:hover { background:#fff; }
 
@@ -129,8 +127,7 @@ footer { padding-top:20px; border-top:1px solid var(--line); font-size:14px; col
 footer p { margin:0 0 4px; }
 @media (max-width:760px) {
   body { padding:0 16px 32px; } header { padding-top:28px; }
-  .spots { grid-template-columns:1fr; }
-  form label { flex:1; } select { flex:1; min-width:0; } form > button { flex:1 1 100%; }
+  .spots { grid-template-columns:1fr; } form > button { flex:1 1 100%; }
 }
 @media (max-width:520px) { .cards,.both .turn { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion:reduce) { .turn { transition:none; } }
