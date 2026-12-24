@@ -36,3 +36,4 @@ Bounded region finder with country search box: Region and Teams filters wrapped 
 Removed the Teams (`#top`) filter so every team is included by default; Region finder now isolates the clicked region/country and `#region-search` only searches inside the clicked list. All 23 tests pass. (templates/index.html, public/style.css, public/app.js, app.py, search.py, tests/test_all.py)
 Fixed `drawFilters()` in `public/app.js` to spread `visibleCountries.map(countryButton)` into `countries.replaceChildren(...)` instead of passing an array that rendered as `[object HTMLButtonElement]`.
 Clicking a country keeps it selected and the active country/region is shown inside the search box (#active-filter) even with filters closed; clicking it clears the filter. (public/app.js, templates/index.html, public/style.css)
+The search-box filter label now shows only flags (country's, or the region's first two); the name is in its tooltip. (public/app.js)

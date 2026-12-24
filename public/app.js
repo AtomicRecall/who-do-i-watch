@@ -152,9 +152,10 @@ function address(q) {
 
 function drawFilters() {
   const active = $("active-filter"), label = country || region;
-  const code = country ? (picker.countries[region] || []).find(c => c.name === country)?.flag : null;
+  // Flags only: the country's, or the region's first two. The name stays in the tooltip.
+  const codes = (picker.countries[region] || []).filter(c => !country || c.name === country).map(c => c.flag).filter(Boolean).slice(0, 2);
   active.hidden = !label;
-  active.replaceChildren(...(label ? [flag(code), el("span", {}, label), el("span", {"aria-hidden": "true"}, "×")].filter(Boolean) : []));
+  active.replaceChildren(...(!label ? [] : codes.length ? codes.map(flag) : [el("span", {}, label)]));
   active.title = label ? `Remove filter: ${label}` : "";
   active.setAttribute("aria-label", active.title);
   const term = fold($("region-search")?.value || "");
