@@ -176,6 +176,34 @@ class Searching(unittest.TestCase):
         self.assertEqual(self.titles("mirage a anchor", top=3), {"Mirage CT: A Anchor": ["xelex"]})
         self.assertEqual(self.titles("top 3 mirage a anchor"), {"Mirage CT: A Anchor": ["xelex"]})
 
+    def test_region_filter(self):
+        people = [{**p, "country": c} for p, c in zip(PEOPLE, ("Israel", "France", "Hungary", "Türkiye", "Russia"))]
+        cards = search.join(people, TEAMS, [])
+        self.assertEqual([c["region"] for c in cards], ["Europe", "Europe", "Europe", "Europe", "CIS"])
+        self.assertEqual(search.regions(cards), ["Europe", "CIS"])
+        found = search.search("mirage t mid", cards, region="CIS")
+        self.assertEqual([p["name"] for p in found["groups"][0]["players"]], ["donk"])
+        self.assertEqual([p["name"] for p in found["groups"][0]["others"]], ["xelex", "flameZ"])  # still there for the team view; a tie goes to the better team
+        self.assertIn("side from CIS include", found["answer"]["lead"])
+        empty = search.search("mirage a anchor", cards, region="CIS")
+        self.assertEqual((empty["groups"][0]["players"], empty["answer"]), ([], None))
+        self.assertEqual(search.search("flamez", cards, region="CIS")["groups"][0]["players"][0]["name"], "flameZ")
+
+    def test_country_filter(self):
+        people = [{**p, "country": c} for p, c in zip(PEOPLE, ("Israel", "France", "Hungary", "Türkiye", "Russia"))]
+        cards = search.join(people, TEAMS, [])
+        found = search.search("awper", cards, country="France")
+        self.assertEqual([p["name"] for p in found["groups"][0]["players"]], ["ZywOo"])
+        self.assertIn("from France include", found["answer"]["lead"])
+        self.assertEqual(search.search("awper", cards, region="Europe", country="france")["groups"][0]["players"][0]["name"], "ZywOo")
+        self.assertEqual([c["name"] for c in search.countries(cards)["Europe"]], ["France", "Hungary", "Israel", "Türkiye"])
+        self.assertEqual([c["name"] for c in search.countries(cards)["CIS"]], ["Russia"])
+        self.assertEqual(search.search("flamez", cards, region="CIS", country="Russia")["groups"][0]["players"][0]["name"], "flameZ")
+
+    def test_every_country_in_the_saved_data_has_a_region(self):
+        players = sources.Snapshot().get("positions")[0]["players"]
+        self.assertEqual({p["country"] for p in players if search.fold(p["country"]) not in search.REGION_OF}, set())
+
     def test_unknown_words_are_reported(self):
         self.assertEqual(search.search("mirage goose", self.cards)["asked"]["unknown"], ["goose"])
         self.assertEqual(self.titles("asdf qwer"), {})
@@ -216,7 +244,11 @@ class Pages(unittest.TestCase):
         self.client = app.app.test_client()
 
     def test_first_start_has_no_data_yet(self):
-        self.assertIn("NER0", self.client.get("/").text)
+        html = self.client.get("/").text
+        self.assertIn("NER0", html)
+        self.assertIn('id="regions"', html)
+        self.assertIn('id="countries"', html)
+        self.assertNotIn('id="region"', html)
         self.assertFalse(self.client.get("/api/positions").json["ready"])
         self.assertFalse(self.client.get("/api/search?q=mirage").json["ready"])
 
@@ -237,9 +269,14 @@ class Pages(unittest.TestCase):
 
     def test_search_works_without_hltv(self):
         self.library.files.write("positions", {"at": 1, "data": {"published": "2026-12-10", "players": PEOPLE}})
-        self.assertEqual([m["key"] for m in self.client.get("/api/positions").json["maps"]], ["mirage", "dust2"])
+        positions = self.client.get("/api/positions").json
+        self.assertEqual([m["key"] for m in positions["maps"]], ["mirage", "dust2"])
+        self.assertEqual([c["name"] for c in positions["countries"]["Europe"]], ["France"])
         self.assertEqual(self.client.get("/api/search?q=donk").json["groups"][0]["players"][0]["name"], "donk")
         self.assertEqual(len(self.client.get("/api/search?q=mirage+a+anchor").json["groups"]), 1)
+        by_country = self.client.get("/api/search?q=mirage+a+anchor&region=Europe&country=france").json
+        self.assertEqual([p["name"] for p in by_country["groups"][0]["players"]], ["flameZ", "xelex"])
+        self.assertIn("from France include", by_country["answer"]["lead"])
 
 
 if __name__ == "__main__":

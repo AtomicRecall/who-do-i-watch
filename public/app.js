@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const SIDE = {ct: "CT", t: "T"};
 const PREVIEW = 4; // players shown per position when a question matches several positions
-let picker = null, chosenMap = null, asked = 0;
+let picker = null, chosenMap = null, asked = 0, scrolledTo = 0, region = "", country = "";
 
 /** Build an element. Text always goes in as text, never as HTML. */
 function el(tag, props = {}, ...children) {
@@ -20,6 +20,7 @@ const link = (href, text, extra = {}) => el("a", {href, target: "_blank", rel: "
 /** An image that is replaced by `instead` (or removed) when it cannot be loaded. */
 const picture = (src, cls, alt = "", instead = null) => el("img", {src, class: cls, alt, loading: "lazy", referrerpolicy: "no-referrer",
   onerror: e => instead ? e.target.replaceWith(instead) : e.target.remove()});
+const flag = code => code ? picture(`https://cdn.jsdelivr.net/npm/flag-icons@7.2.3/flags/4x3/${code}.svg`, "chip-flag") : null;
 const day = iso => new Date(iso + "T12:00").toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"});
 
 // --- cards ---
@@ -32,18 +33,20 @@ function nextMatch(p) {
   return el("div", {class: "next"}, `Plays ${when} `, link(m.url, `vs ${m.opponent}`));
 }
 
-function front(p, group, first, flip) {
+function front(p, group, first, flip, pick, picked) {
   const rating = p.ratings[group.side];
   const initial = el("span", {class: "initial", "aria-hidden": "true"}, p.name[0].toUpperCase());
   const mapName = group.map ? picker.maps.find(m => m.key === group.map)?.name || group.map : "";
   const pov = "https://www.youtube.com/results?search_query=" + encodeURIComponent(["CS2", p.name, "POV", mapName, SIDE[group.side], "side"].filter(Boolean).join(" "));
-  return el("div", {class: "face front"},
-    el("div", {class: "photo"},
+  // With several positions on screen the whole card picks the player's team, except its buttons and links.
+  const choose = pick && (e => { if (!e.target.closest("a, button:not(.photo)")) pick(p); });
+  return el("div", {class: "face front", onclick: choose},
+    el(pick ? "button" : "div", {class: "photo", type: pick && "button", "aria-label": pick && (picked ? "Show all teams" : `Show ${p.name}'s team in every position`)},
       p.logo && picture(p.logo, "logo"),
       p.photo ? picture(p.photo, "person", p.name, initial) : initial,
       first && el("span", {class: "first"}, "Highest rated")),
     el("div", {class: "info"},
-      el("div", {class: "title"}, el("h3", {class: p.name.length > 8 && "long"}, link(p.url, p.name)),
+      el("div", {class: "title"}, el("h3", {class: p.name.length > 8 && "long"}, pick ? p.name : link(p.url, p.name)),
         rating ? el("div", {class: "rating"}, rating.toFixed(2), el("small", {}, `${SIDE[group.side]} rating`)) : null),
       el("div", {class: "small"}, p.flag && picture(`https://cdn.jsdelivr.net/npm/flag-icons@7.2.3/flags/4x3/${p.flag}.svg`, "", p.country || ""), [p.full_name || p.country, p.age].filter(Boolean).join(", ")),
       el("div", {class: "team"}, p.logo && picture(p.logo, ""), p.team, p.rank && el("span", {}, `#${p.rank}`)),
@@ -69,15 +72,15 @@ function back(p, group, flip) {
       el("div", {class: "buttons"}, el("button", {type: "button", onclick: flip}, "Back"), link(p.url, "HLTV profile"))));
 }
 
-function card(p, group, first, open) {
-  const node = el("li", {class: "card"});
+function card(p, group, first, open, pick, picked) {
+  const node = el("li", {class: `card${pick ? " pickable" : ""}${picked ? " picked" : ""}`});
   const flip = () => {
     const flipped = node.classList.toggle("flipped");
     sides[0].inert = flipped;
     sides[1].inert = !flipped;
     sides[flipped ? 1 : 0].querySelector("button").focus({preventScroll: true});
   };
-  const sides = [front(p, group, first, flip), back(p, group, flip)];
+  const sides = [front(p, group, first, flip, pick, picked), back(p, group, flip)];
   node.append(el("div", {class: "turn"}, ...sides));
   if (open) { node.classList.add("both"); sides[1].inert = false; }
   return node;
@@ -85,27 +88,28 @@ function card(p, group, first, open) {
 
 // --- results ---
 
-function answerLine(a) {
-  const names = a.names.flatMap((n, i) => {
-    const last = i === a.names.length - 1 && !a.more;
-    return [i ? (last ? (a.names.length > 2 ? ", and " : " and ") : ", ") : " ", link(n.url, n.name), ` (${n.team})`];
+/** Draw the results. `chosen` is the player whose team fills every position, if one was clicked. */
+function show(data, chosen = null) {
+  const out = [], wasAsked = data.asked, several = data.groups.length > 1;
+  const groups = chosen ? data.groups : data.groups.filter(g => g.players.length);
+  const everyone = () => { show(data); window.scrollTo({top: scrolledTo}); };
+  const pick = several && (p => {
+    if (chosen && chosen.id === p.id) return everyone();
+    if (!chosen) scrolledTo = window.scrollY;
+    show(data, p);
+    $("results").scrollIntoView();
+    $("results").querySelector(".picked .photo")?.focus({preventScroll: true});
   });
-  return el("p", {class: "answer"}, a.lead, ...names, a.more ? `, and ${a.more} more.` : ".");
-}
-
-function show(data) {
-  const out = [], groups = data.groups, wasAsked = data.asked;
-  if (data.answer) out.push(el("div", {class: groups[0].side}, answerLine(data.answer)));
-  if (wasAsked.no_data) out.push(el("p", {class: "note"}, `The database has no positions for ${wasAsked.no_data} right now, because it only covers the current map pool.`));
-  else if (wasAsked.unknown.length) out.push(el("p", {class: "note"}, `I didn't recognise "${wasAsked.unknown.join(" ")}". ${groups.length ? "Here is what matches the rest." : "Try a map and a position, like \"nuke ramp\", or a player's name."}`));
-  else if (!groups.length) out.push(el("p", {class: "note"}, `Nobody in the top ${data.top} matches that. Try a map and a position, like "nuke ramp", or include more teams.`));
+  $("results").classList.toggle("lineup", Boolean(chosen));
+  if (chosen) out.push(el("div", {class: "chosen"}, el("p", {}, `${chosen.team} with ${chosen.name}`), el("button", {class: "more", type: "button", onclick: everyone}, "Show all teams")));
   for (const g of groups) {
-    const cut = groups.length > 2 && g.players.length > PREVIEW;
-    const players = cut ? g.players.slice(0, PREVIEW) : g.players;
+    const cut = !chosen && groups.length > 2 && g.players.length > PREVIEW;
+    const players = chosen ? [...g.players, ...g.others].filter(p => p.team === chosen.team) : cut ? g.players.slice(0, PREVIEW) : g.players;
     const named = Boolean(wasAsked.player);
     out.push(el("section", {class: `group ${g.side}`},
-      el("h2", {}, g.title), g.what && el("p", {}, g.what),
-      el("ul", {class: "cards"}, ...players.map((p, i) => card(p, g, i === 0 && g.players.length > 1, named))),
+      el("h2", {}, g.title), !chosen && g.what && el("p", {}, g.what),
+      players.length ? el("ul", {class: "cards"}, ...players.map(p => card(p, g, p === g.players[0] && g.players.length > 1, named, pick, chosen && chosen.id === p.id)))
+        : el("p", {class: "nobody"}, `The database lists nobody from ${chosen.team} here.`),
       cut && el("button", {class: "more", type: "button", onclick: () => ask(g.query)}, `Show all ${g.players.length}`)));
   }
   $("results").replaceChildren(...out);
@@ -114,31 +118,85 @@ function show(data) {
 async function run(q) {
   const mine = ++asked;
   $("q").value = q;
+  $("results").classList.remove("lineup");
   document.title = q ? `${q} · Who do I watch?` : "Who do I watch?";
   if (!q.trim()) {
-    $("results").replaceChildren(el("p", {class: "note"}, "Pick a position above, or search for a player or team to see where they play."));
-    return drawPicker(null);
+    $("results").replaceChildren();
+    $("picker").hidden = true;
+    return;
   }
   try {
-    const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}&top=${$("top").value}`);
+    const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}&top=${$("top").value}&region=${encodeURIComponent(region)}&country=${encodeURIComponent(country)}`);
     if (!resp.ok) throw new Error(resp.status);
     const data = await resp.json();
     if (mine !== asked || !data.ready) return; // a newer search has started, or the first download is still running
     show(data);
-    if (data.asked.map && picker.maps.some(m => m.key === data.asked.map)) chosenMap = data.asked.map;
+    const map = picker.maps.some(m => m.key === data.asked.map) ? data.asked.map : typedMap(q);
+    if (!map) { $("picker").hidden = true; return; }
+    chosenMap = map;
     drawPicker(data.groups.length === 1 ? data.groups[0] : null);
   } catch {
-    if (mine === asked) $("results").replaceChildren(el("p", {class: "note"}, "The search did not answer. Check that app.py is still running, then try again."));
+    if (mine === asked) $("results").replaceChildren();
   }
 }
 
+/** The page address holds the question and the filters, so a copied link shows the same players. */
+function address(q) {
+  const parts = new URLSearchParams();
+  if (q) parts.set("q", q);
+  if ($("top").value !== "30") parts.set("top", $("top").value);
+  if (region) parts.set("region", region);
+  if (country) parts.set("country", country);
+  return parts.size ? `/?${parts}` : "/";
+}
+
+function drawFilters() {
+  const regions = $("regions");
+  regions.replaceChildren(el("button", {type: "button", "aria-pressed": String(!region), onclick: () => setFilter("", "")}, "All regions"), ...picker.regions.map(r => {
+    const flags = (picker.countries[r] || []).map(c => c.flag).filter(Boolean).slice(0, 2);
+    return el("button", {type: "button", "aria-pressed": String(region === r), onclick: () => setFilter(region === r ? "" : r, "")}, r, el("span", {class: "chip-flags"}, ...flags.map(code => flag(code))));
+  }));
+  const countries = $("countries");
+  countries.hidden = !region;
+  if (region) {
+    countries.replaceChildren(el("button", {type: "button", "aria-pressed": String(!country), onclick: () => setFilter(region, "")}, `All ${region}`), ...(picker.countries[region] || []).map(c => el("button", {type: "button", "aria-pressed": String(country === c.name), onclick: () => setFilter(region, c.name)}, flag(c.flag), c.name)));
+  }
+}
+
+function setFilter(nextRegion, nextCountry) {
+  region = nextRegion;
+  country = nextCountry;
+  history.replaceState(null, "", address($("q").value));
+  drawFilters();
+  run($("q").value);
+}
+
+function openAddress() {
+  const parts = new URLSearchParams(location.search);
+  const choose = (id, value, usual) => { $(id).value = value; if ($(id).selectedIndex < 0) $(id).value = usual; };
+  choose("top", parts.get("top") || "30", "30");
+  let wantedRegion = parts.get("region") || "";
+  const wantedCountry = parts.get("country") || "";
+  if (wantedCountry && !wantedRegion) wantedRegion = Object.keys(picker.countries).find(r => (picker.countries[r] || []).some(c => c.name === wantedCountry)) || "";
+  region = picker.regions.includes(wantedRegion) ? wantedRegion : "";
+  country = (picker.countries[region] || []).some(c => c.name === wantedCountry) ? wantedCountry : "";
+  drawFilters();
+  run(parts.get("q") || "");
+}
+
 function ask(q) {
-  history.pushState(null, "", q ? `/?q=${encodeURIComponent(q)}` : "/");
+  history.pushState(null, "", address(q));
   run(q);
   window.scrollTo({top: 0});
 }
 
 // --- position picker ---
+
+/** The key of the map named in the text, if it is one the picker has. */
+function typedMap(text) {
+  const words = ` ${text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+  return picker?.maps.find(m => m.words.some(w => words.includes(` ${w} `)))?.key;
+}
 
 function drawPicker(found) {
   chosenMap = chosenMap || picker.maps[0].key;
@@ -150,7 +208,16 @@ function drawPicker(found) {
   $("picker").hidden = false;
 }
 
-const fromAddress = () => new URLSearchParams(location.search).get("q") || "";
+$("q").addEventListener("input", () => {
+  const map = typedMap($("q").value);
+  if (!map) { $("picker").hidden = true; return; }
+  chosenMap = map;
+  drawPicker(null);
+});
+$("filters-button").addEventListener("click", () => {
+  $("filters").hidden = !$("filters").hidden;
+  $("filters-button").setAttribute("aria-expanded", String(!$("filters").hidden));
+});
 
 /** Load the picker. On the very first start the data is still downloading, so ask again until it is there. */
 async function load() {
@@ -159,17 +226,15 @@ async function load() {
   catch { return setTimeout(load, 5000); }
   $("problems").textContent = data.problems.length ? `Last refresh had a problem: ${data.problems.join("; ")}. Showing the saved copy.` : "";
   if (!data.ready) {
-    $("results").replaceChildren(el("p", {class: "note"}, data.problems.length ? `The positions could not be loaded: ${data.problems.join("; ")}. The site will try again later.`
-      : "Downloading the positions for the first time. This takes about a minute."));
     return setTimeout(load, 5000);
   }
   picker = data;
   $("published").textContent = data.published ? `, published ${day(data.published)}` : "";
   $("hltv").textContent = data.hltv_at ? `, saved ${day(new Date(data.hltv_at * 1000).toISOString().slice(0, 10))}` : "";
-  run(fromAddress());
+  openAddress();
 }
 
 $("form").addEventListener("submit", e => { e.preventDefault(); ask($("q").value); });
-$("top").addEventListener("change", () => run($("q").value));
-window.addEventListener("popstate", () => run(fromAddress()));
+$("top").addEventListener("change", () => { history.replaceState(null, "", address($("q").value)); run($("q").value); });
+window.addEventListener("popstate", openAddress);
 load();

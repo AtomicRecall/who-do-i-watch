@@ -90,6 +90,23 @@ POSITIONS = {
 }
 SIDE_NAMES = {"ct": "CT", "t": "T"}
 
+# A player's region follows from their country, not from where their team is based.
+REGIONS = {
+    "Europe": """albania, andorra, austria, belgium, bosnia and herzegovina, bulgaria, croatia, cyprus, czech republic, czechia, denmark, estonia,
+        finland, france, germany, greece, hungary, iceland, ireland, israel, italy, kosovo, latvia, lithuania, luxembourg, malta, moldova,
+        montenegro, netherlands, north macedonia, norway, poland, portugal, romania, serbia, slovakia, slovenia, spain, sweden, switzerland,
+        turkey, turkiye, ukraine, united kingdom""",
+    "CIS": "armenia, azerbaijan, belarus, georgia, kazakhstan, kyrgyzstan, russia, tajikistan, turkmenistan, uzbekistan",
+    "North America": "canada, costa rica, cuba, dominican republic, el salvador, guatemala, honduras, mexico, nicaragua, panama, puerto rico, united states",
+    "South America": "argentina, bolivia, brazil, chile, colombia, ecuador, paraguay, peru, uruguay, venezuela",
+    "Asia": """bangladesh, cambodia, china, hong kong, india, indonesia, iran, iraq, japan, jordan, kuwait, laos, lebanon, macau, malaysia, mongolia,
+        myanmar, nepal, pakistan, philippines, qatar, saudi arabia, singapore, south korea, sri lanka, syria, taiwan, thailand,
+        united arab emirates, vietnam""",
+    "Oceania": "australia, fiji, new zealand",
+    "Africa": "algeria, egypt, kenya, morocco, namibia, nigeria, reunion, south africa, tunisia, zimbabwe",
+}
+REGION_OF = {country.strip(): region for region, countries in REGIONS.items() for country in countries.split(",")}
+
 
 def fold(text):
     """Lower case, plain letters, single spaces: 'Türkiye!' -> 'turkiye'."""
@@ -133,11 +150,32 @@ def join(positions, teams, matches):
         cards.append({
             **p, "team": team["name"], "rank": team["rank"], "logo": team["logo"],
             "in_lineup": listed or not teams,
+            "region": REGION_OF.get(fold(p["country"]), "Other"),
             "old_team": p["team"] if fold(p["team"]) != fold(team["name"]) else None,
             "full_name": person.get("full_name"), "photo": person.get("photo"), "flag": person.get("flag"),
             "url": f"https://www.hltv.org/player/{p['id']}/{person.get('slug') or fold(p['name']).replace(' ', '-') or 'player'}",
             "match": next_match.get(fold(team["name"]))})
     return cards
+
+
+def regions(cards):
+    """The regions that have players, in a fixed order."""
+    present = {c["region"] for c in cards}
+    return [r for r in [*REGIONS, "Other"] if r in present]
+
+
+def countries(cards):
+    """{region: [{"name", "flag", "players"}]} for regions in [*REGIONS, "Other"] order."""
+    found = {}
+    for card in cards:
+        name = card.get("country")
+        if not name:
+            continue
+        bucket = found.setdefault(card["region"], {})
+        entry = bucket.setdefault(name, {"name": name, "flag": None, "players": 0})
+        entry["players"] += 1
+        entry["flag"] = entry["flag"] or card.get("flag")
+    return {r: sorted(found[r].values(), key=lambda c: fold(c["name"])) for r in [*REGIONS, "Other"] if r in found}
 
 
 def layout(cards):
@@ -231,8 +269,11 @@ def by_rating(side):
     return lambda c: (-(c["ratings"].get(side) or 0), c["rank"] or 999, c["name"].lower())
 
 
-def search(text, cards, top=30):
-    """Groups of players for a question. Every group is one position on one side of one map."""
+def search(text, cards, top=30, region=None, country=None):
+    """Groups of players for a question. Every group is one position on one side of one map.
+
+    Players from other regions are kept apart in "others", because the team view shows a whole team.
+    """
     maps = layout(cards)
     ranked = any(c["rank"] for c in cards)  # without HLTV's ranking every player counts
     if wanted := re.search(r"\btop (\d{1,2})\b", fold(text)):
@@ -245,12 +286,17 @@ def search(text, cards, top=30):
     elif not asked["team"] and ranked:
         pool = [c for c in pool if c["rank"] and c["rank"] <= top]
     side, map_key, role = asked["side"], asked["map"], asked["role"]
+    if asked["player"]:
+        region = country = None  # a player asked for by name is always shown
     groups = []
 
     def group(title, players, side, map_key=None, position=None, what="", query=None):
+        players = sorted(players, key=by_rating(side))
+        wanted = fold(country) if country else None
+        keep = lambda p: region in (None, p["region"]) and (wanted is None or fold(p["country"]) == wanted)
         groups.append({"title": title, "side": side, "map": map_key, "position": position, "what": what, "query": query,
-                       "players": sorted(players, key=by_rating(side))})
-
+                       "players": [p for p in players if keep(p)],
+                       "others": [p for p in players if not keep(p)]})
     spots = asked["spots"]
     if spots is None and role:
         found = [c for c in pool if c["roles"].get(role[0]) == role[1] and (not map_key or (c["positions"].get(map_key) or {}).get(role[0]))]
@@ -266,14 +312,14 @@ def search(text, cards, top=30):
         label = MAPS.get(m, m.title())
         if found:
             group(f"{label} {SIDE_NAMES[s]}: {p}", found, s, m, p, describe(m, s, p)[0], f"{label} {SIDE_NAMES[s]} {p}")
-    groups = [g for g in groups if g["players"]]
+    groups = [g for g in groups if g["players"] or g["others"]]
     asked["no_data"] = MAPS[map_key] if map_key and map_key not in maps else None
-    return {"asked": asked, "top": top, "groups": groups, "answer": sentence(groups, asked, top if ranked else None)}
+    return {"asked": asked, "top": top, "region": region, "country": country, "groups": groups, "answer": sentence(groups, asked, top if ranked else None, region, country)}
 
 
-def sentence(groups, asked, top):
+def sentence(groups, asked, top, region=None, country=None):
     """The one-line answer, only when the question has one clear subject."""
-    if len(groups) != 1 or asked["player"]:
+    if len(groups) != 1 or asked["player"] or not groups[0]["players"]:
         return None
     g = groups[0]
     where = f" on {MAPS.get(g['map'], g['map'].title())}" if g["map"] else ""
@@ -284,6 +330,7 @@ def sentence(groups, asked, top):
     else:
         return None
     level = "" if asked["team"] or not top else f"top-{top} "
-    return {"lead": f"Current {level}{who}{where} on the {SIDE_NAMES[g['side']]} side include",
+    where_from = country or region
+    return {"lead": f"Current {level}{who}{where} on the {SIDE_NAMES[g['side']]} side{f' from {where_from}' if where_from else ''} include",
             "names": [{"name": p["name"], "team": p["team"], "url": p["url"]} for p in g["players"][:4]],
             "more": max(0, len(g["players"]) - 4)}
