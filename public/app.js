@@ -1,0 +1,172 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const SIDE = {ct: "CT", t: "T"};
+const PREVIEW = 4; // players shown per position when a question matches several positions
+let picker = null, chosenMap = null, asked = 0;
+
+/** Build an element. Text always goes in as text, never as HTML. */
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key === "class") node.className = value;
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  node.append(...children.filter(c => c !== null && c !== undefined && c !== false));
+  return node;
+}
+const link = (href, text, extra = {}) => el("a", {href, target: "_blank", rel: "noreferrer", ...extra}, text);
+const picture = (src, cls, alt = "") => el("img", {src, class: cls, alt, loading: "lazy", referrerpolicy: "no-referrer", onerror: e => e.target.remove()});
+const day = iso => new Date(iso + "T12:00").toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"});
+
+// --- cards ---
+
+function nextMatch(p) {
+  const m = p.match;
+  if (!m) return picker.matches ? el("div", {class: "next small"}, "No match listed right now") : null;
+  if (m.live) return el("div", {class: "next"}, el("span", {class: "live"}, "Live now "), link(m.url, `vs ${m.opponent}`));
+  const when = m.starts_at ? new Date(m.starts_at * 1000).toLocaleString(undefined, {weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit"}) : "soon";
+  return el("div", {class: "next"}, `Plays ${when} `, link(m.url, `vs ${m.opponent}`));
+}
+
+function front(p, group, first, flip) {
+  const rating = p.ratings[group.side];
+  const mapName = group.map ? picker.maps.find(m => m.key === group.map)?.name || group.map : "";
+  const pov = "https://www.youtube.com/results?search_query=" + encodeURIComponent(["CS2", p.name, "POV", mapName, SIDE[group.side], "side"].filter(Boolean).join(" "));
+  return el("div", {class: "face front"},
+    el("div", {class: "photo"},
+      p.logo && picture(p.logo, "logo"),
+      p.photo ? picture(p.photo, "person", p.name) : el("span", {class: "initial", "aria-hidden": "true"}, p.name[0].toUpperCase()),
+      first && el("span", {class: "first"}, "Highest rated")),
+    el("div", {class: "info"},
+      el("div", {class: "title"}, el("h3", {class: p.name.length > 8 && "long"}, link(p.url, p.name)),
+        rating ? el("div", {class: "rating"}, rating.toFixed(2), el("small", {}, `${SIDE[group.side]} rating`)) : null),
+      el("div", {class: "small"}, p.flag && picture(`https://cdn.jsdelivr.net/npm/flag-icons@7.2.3/flags/4x3/${p.flag}.svg`, "", p.country || ""), [p.full_name || p.country, p.age].filter(Boolean).join(", ")),
+      el("div", {class: "team"}, p.logo && picture(p.logo, ""), p.team, p.rank && el("span", {}, `#${p.rank}`)),
+      p.roles[group.side] && el("div", {class: "small"}, `Usual ${SIDE[group.side]} role: ${p.roles[group.side]}`),
+      !p.in_lineup && el("div", {class: "small"}, "Not in HLTV's current lineup"),
+      p.old_team && el("div", {class: "small"}, `Positions from ${p.old_team}`),
+      nextMatch(p),
+      el("div", {class: "buttons"}, el("button", {type: "button", onclick: flip}, "All positions"), link(pov, "Find POVs"))));
+}
+
+function back(p, group, flip) {
+  const rows = picker.maps.filter(m => p.positions[m.key]).map(m => {
+    const mine = m.key === group.map, cell = side => el("td", {class: mine && side === group.side && "asked"}, p.positions[m.key][side] || "–");
+    return el("tr", {class: mine && "asked"}, el("th", {scope: "row"}, m.name), cell("ct"), cell("t"));
+  });
+  const rate = s => p.ratings[s] ? p.ratings[s].toFixed(2) : "–";
+  return el("div", {class: "face back", inert: true},
+    el("div", {class: "info"},
+      el("h3", {}, p.name),
+      el("div", {class: "small"}, `CT ${rate("ct")}, T ${rate("t")}`),
+      el("table", {}, el("thead", {}, el("tr", {}, el("th", {scope: "col"}, "Map"), el("th", {scope: "col"}, "CT"), el("th", {scope: "col"}, "T"))), el("tbody", {}, ...rows)),
+      p.updated && el("div", {class: "small next"}, `Updated ${day(p.updated)}`),
+      el("div", {class: "buttons"}, el("button", {type: "button", onclick: flip}, "Back"), link(p.url, "HLTV profile"))));
+}
+
+function card(p, group, first, open) {
+  const node = el("li", {class: "card"});
+  const flip = () => {
+    const flipped = node.classList.toggle("flipped");
+    sides[0].inert = flipped;
+    sides[1].inert = !flipped;
+    sides[flipped ? 1 : 0].querySelector("button").focus({preventScroll: true});
+  };
+  const sides = [front(p, group, first, flip), back(p, group, flip)];
+  node.append(el("div", {class: "turn"}, ...sides));
+  if (open) { node.classList.add("both"); sides[1].inert = false; }
+  return node;
+}
+
+// --- results ---
+
+function answerLine(a) {
+  const names = a.names.flatMap((n, i) => {
+    const last = i === a.names.length - 1 && !a.more;
+    return [i ? (last ? (a.names.length > 2 ? ", and " : " and ") : ", ") : " ", link(n.url, n.name), ` (${n.team})`];
+  });
+  return el("p", {class: "answer"}, a.lead, ...names, a.more ? `, and ${a.more} more.` : ".");
+}
+
+function show(data) {
+  const out = [], groups = data.groups, wasAsked = data.asked;
+  if (data.answer) out.push(el("div", {class: groups[0].side}, answerLine(data.answer)));
+  if (wasAsked.no_data) out.push(el("p", {class: "note"}, `The database has no positions for ${wasAsked.no_data} right now, because it only covers the current map pool.`));
+  else if (wasAsked.unknown.length) out.push(el("p", {class: "note"}, `I didn't recognise "${wasAsked.unknown.join(" ")}". ${groups.length ? "Here is what matches the rest." : "Try a map and a position, like \"nuke ramp\", or a player's name."}`));
+  else if (!groups.length) out.push(el("p", {class: "note"}, `Nobody in the top ${data.top} matches that. Try a map and a position, like "nuke ramp", or include more teams.`));
+  for (const g of groups) {
+    const cut = groups.length > 2 && g.players.length > PREVIEW;
+    const players = cut ? g.players.slice(0, PREVIEW) : g.players;
+    const named = Boolean(wasAsked.player);
+    out.push(el("section", {class: `group ${g.side}`},
+      el("h2", {}, g.title), g.what && el("p", {}, g.what),
+      el("ul", {class: "cards"}, ...players.map((p, i) => card(p, g, i === 0 && g.players.length > 1, named))),
+      cut && el("button", {class: "more", type: "button", onclick: () => ask(g.query)}, `Show all ${g.players.length}`)));
+  }
+  $("results").replaceChildren(...out);
+}
+
+async function run(q) {
+  const mine = ++asked;
+  $("q").value = q;
+  document.title = q ? `${q} · Who do I watch?` : "Who do I watch?";
+  if (!q.trim()) {
+    $("results").replaceChildren(el("p", {class: "note"}, "Pick a position above, or search for a player or team to see where they play."));
+    return drawPicker(null);
+  }
+  try {
+    const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}&top=${$("top").value}`);
+    if (!resp.ok) throw new Error(resp.status);
+    const data = await resp.json();
+    if (mine !== asked || !data.ready) return; // a newer search has started, or the first download is still running
+    show(data);
+    if (data.asked.map && picker.maps.some(m => m.key === data.asked.map)) chosenMap = data.asked.map;
+    drawPicker(data.groups.length === 1 ? data.groups[0] : null);
+  } catch {
+    if (mine === asked) $("results").replaceChildren(el("p", {class: "note"}, "The search did not answer. Check that app.py is still running, then try again."));
+  }
+}
+
+function ask(q) {
+  history.pushState(null, "", q ? `/?q=${encodeURIComponent(q)}` : "/");
+  run(q);
+  window.scrollTo({top: 0});
+}
+
+// --- position picker ---
+
+function drawPicker(found) {
+  chosenMap = chosenMap || picker.maps[0].key;
+  const map = picker.maps.find(m => m.key === chosenMap);
+  $("maps").replaceChildren(...picker.maps.map(m => el("button", {type: "button", "aria-pressed": String(m === map), onclick: () => { chosenMap = m.key; drawPicker(null); $("maps").querySelector("[aria-pressed=true]").focus(); }}, m.name)));
+  $("spots").replaceChildren(...["ct", "t"].map(side => el("div", {class: side}, el("b", {}, SIDE[side]),
+    ...map[side].map(p => el("button", {type: "button", title: p.what, onclick: () => ask(`${map.name} ${SIDE[side]} ${p.name}`),
+      "aria-pressed": String(Boolean(found && found.map === map.key && found.side === side && found.position === p.name))}, p.name)))));
+  $("picker").hidden = false;
+}
+
+const fromAddress = () => new URLSearchParams(location.search).get("q") || "";
+
+/** Load the picker. On the very first start the data is still downloading, so ask again until it is there. */
+async function load() {
+  let data;
+  try { data = await (await fetch("/api/positions")).json(); }
+  catch { return setTimeout(load, 5000); }
+  $("problems").textContent = data.problems.length ? `Last refresh had a problem: ${data.problems.join("; ")}. Showing the saved copy.` : "";
+  if (!data.ready) {
+    $("results").replaceChildren(el("p", {class: "note"}, data.problems.length ? `The positions could not be loaded: ${data.problems.join("; ")}. The site will try again later.`
+      : "Downloading the positions for the first time. This takes about a minute."));
+    return setTimeout(load, 5000);
+  }
+  picker = data;
+  $("published").textContent = data.published ? `, published ${day(data.published)}` : "";
+  $("hltv").textContent = data.hltv_at ? `, saved ${day(new Date(data.hltv_at * 1000).toISOString().slice(0, 10))}` : "";
+  run(fromAddress());
+}
+
+$("form").addEventListener("submit", e => { e.preventDefault(); ask($("q").value); });
+$("top").addEventListener("change", () => run($("q").value));
+window.addEventListener("popstate", () => run(fromAddress()));
+load();

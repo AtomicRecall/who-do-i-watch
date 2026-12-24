@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who do I watch?</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 0h16v32H16z' fill='%23e6b450'/><path d='M0 0h16v32H0z' fill='%237fb2e5'/><circle cx='16' cy='16' r='7' fill='%231d2529'/></svg>">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <h1><a href="/">Who do I watch?</a></h1>
+  <p>Type the position you play. Get the pros who play it.</p>
+  <form id="form" role="search">
+    <input id="q" name="q" type="search" placeholder="mirage a anchor" aria-label="Position, player or team" maxlength="100" autocomplete="off" autofocus>
+    <label>Teams <select id="top"><option value="5">Top 5</option><option value="10">Top 10</option><option value="20">Top 20</option><option value="30" selected>Top 30</option></select></label>
+    <button>Find players</button>
+  </form>
+</header>
+<nav id="picker" aria-label="Pick a position" hidden>
+  <div id="maps" class="maps"></div>
+  <div id="spots" class="spots"></div>
+</nav>
+<main id="results" aria-live="polite"><p class="note">Loading player positions…</p></main>
+<footer>
+  <p>Positions, roles and ratings come from <a href="{{ source }}" rel="noreferrer">NER0's Positions Database</a><span id="published"></span>. Ratings cover the last 12 months.</p>
+  <p>Photos, logos, team ranks and matches come from <a href="https://www.hltv.org/ranking/teams" rel="noreferrer">HLTV.org</a><span id="hltv"></span>. This is a fan project, not affiliated with either.</p>
+  <p id="problems"></p>
+</footer>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
