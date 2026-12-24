@@ -15,7 +15,7 @@ h1 a { text-decoration:none; }
 header p { margin:12px 0 24px; color:var(--soft); font-size:18px; }
 form { display:flex; flex-wrap:wrap; gap:12px; align-items:stretch; }
 .search { display:flex; flex:1 1 320px; min-width:0; background:var(--panel); border:2px solid var(--line); border-radius:6px; }
-.search button { flex:none; margin:4px; padding:0 12px; background:none; color:var(--soft); border:2px solid var(--line); border-radius:6px; }
+.search button { flex:none; margin:4px; padding:0 12px; background:none; color:var(--soft); border:2px solid var(--line); border-radius:6px; cursor:pointer; }
 .search button:hover,.search button[aria-expanded=true] { background:var(--photo); color:var(--text); border-color:var(--soft); }
 .search button svg { display:block; width:20px; height:20px; margin:0 auto; }
 #q { flex:1; min-width:0; padding:14px 18px; font-size:22px; background:none; border:0; }
@@ -39,8 +39,6 @@ form { display:flex; flex-wrap:wrap; gap:12px; align-items:stretch; }
 .chip-flag { width:20px; height:15px; object-fit:cover; border-radius:2px; flex:none; }
 .chip-flags { display:inline-flex; gap:2px; }
 .countries { padding-top:8px; border-top:1px solid var(--line); }
-form > button { padding:0 26px; min-height:48px; font-weight:600; background:var(--text); color:var(--page); border:0; border-radius:6px; cursor:pointer; }
-form > button:hover { background:#fff; }
 
 .maps { display:flex; flex-wrap:wrap; gap:4px 22px; border-bottom:1px solid var(--line); }
 .maps button { padding:8px 0; min-height:44px; background:none; border:0; border-bottom:3px solid transparent; font:600 20px var(--condensed); color:var(--soft); cursor:pointer; }
@@ -129,7 +127,7 @@ footer { padding-top:20px; border-top:1px solid var(--line); font-size:14px; col
 footer p { margin:0 0 4px; }
 @media (max-width:760px) {
   body { padding:0 16px 32px; } header { padding-top:28px; }
-  .spots { grid-template-columns:1fr; } form > button { flex:1 1 100%; }
+  .spots { grid-template-columns:1fr; }
 }
 @media (max-width:520px) { .cards,.both .turn { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion:reduce) { .turn { transition:none; } }
